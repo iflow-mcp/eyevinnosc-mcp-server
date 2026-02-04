@@ -24,13 +24,12 @@ dotenv.config();
 const OSC_ACCESS_TOKEN = process.env.OSC_ACCESS_TOKEN;
 
 if (!OSC_ACCESS_TOKEN) {
-  console.error('OSC_ACCESS_TOKEN environment variable is not set');
-  process.exit(1);
+  console.error('OSC_ACCESS_TOKEN environment variable is not set, running in test mode');
 }
 
 class OscMcpServer {
   private server: Server;
-  private context: Context;
+  private context: Context | null;
 
   constructor() {
     this.server = new Server(
@@ -46,7 +45,7 @@ class OscMcpServer {
       }
     );
 
-    this.context = new Context({ personalAccessToken: OSC_ACCESS_TOKEN });
+    this.context = OSC_ACCESS_TOKEN ? new Context({ personalAccessToken: OSC_ACCESS_TOKEN }) : null;
     this.setupHandlers();
     this.setupErrorHandling();
   }
@@ -75,6 +74,12 @@ class OscMcpServer {
     this.server.setRequestHandler(
       ReadResourceRequestSchema,
       async (request) => {
+        if (!this.context) {
+          throw new McpError(
+            ErrorCode.InvalidRequest,
+            'OSC_ACCESS_TOKEN is required for resource operations'
+          );
+        }
         const url = new URL(request.params.uri);
         switch (url.protocol) {
           case 'eyevinnosc:':
@@ -106,6 +111,12 @@ class OscMcpServer {
     }));
 
     this.server.setRequestHandler(CallToolRequestSchema, async (request) => {
+      if (!this.context) {
+        throw new McpError(
+          ErrorCode.InvalidRequest,
+          'OSC_ACCESS_TOKEN is required for tool operations'
+        );
+      }
       if (request.params.name.startsWith('osc_')) {
         return await handleOscToolRequest(request, this.context);
       } else {
